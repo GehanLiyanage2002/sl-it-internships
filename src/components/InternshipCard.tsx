@@ -166,6 +166,15 @@ export function InternshipCard({
             <Globe className="h-3 w-3" aria-hidden="true" />
             {internship.sourcePlatform}
           </span>
+          {internship.trustedDomain && internship.verified && (
+            <span
+              data-testid="verified-live-pill"
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20"
+            >
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              Verified Live
+            </span>
+          )}
         </div>
 
         {/* Summary */}

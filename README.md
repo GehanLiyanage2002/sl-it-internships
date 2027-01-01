@@ -8,6 +8,7 @@
 
 - **Unified Sri Lanka IT Internship Board:** Search by role, company, city, or tech stack, with instant filters for IT Specialization, Work Mode (`Remote`, `Hybrid`, `Onsite`), Job Source, Location, and Sort (`Newest`, `Closing Soon`, `Most Applied`).
 - **Direct Official Apply Redirect:** InternLK never holds CVs or charges fees—every listing links directly to the original employer/source page (`https://` validated, `target="_blank" rel="noopener noreferrer"`).
+- **Live Link Availability & Trusted-Domain Verification:** Every job posting URL is checked for live HTTP availability, expired/closed job notices, and trusted Sri Lankan employer / ATS domains (`topjobs.lk`, `rooster.jobs`, `smartrecruiters.com`, `.lk` company sites, etc.). Broken 404 or past-deadline listings are automatically archived during every 24-hour sync or via the Admin **"Verify All Links"** audit tool.
 - **24-Hour Automatic Job Updates:**
   - Built-in Next.js server instrumentation scheduler (`src/instrumentation.ts`) automatically fetches newly published Sri Lanka IT internships every **24 hours**, deduplicates existing listings, and logs sync history.
   - Pre-configured Vercel Cron (`vercel.json`) calling `GET /api/cron/sync` daily at `02:00 UTC` (7:30 AM Sri Lanka Time).
@@ -92,6 +93,7 @@ npm run typecheck   # TypeScript strict validation
 npm test            # Vitest unit, security, aggregator, scheduler & DB tests
 npm run build       # Production Next.js build + ESLint
 npm run test:e2e    # Playwright E2E, security headers, mobile (375x812) & admin flow QA
+npm run verify:links # Live HTTP check against every seeded job & career portal URL
 ```
 
 ---

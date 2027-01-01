@@ -38,6 +38,7 @@ export default function AdminPage() {
 
   const [data, setData] = useState<AdminPayload | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [verifyingLinks, setVerifyingLinks] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const loadAdminData = useCallback(async () => {
@@ -96,6 +97,26 @@ export default function AdminPage() {
     await fetch("/api/admin/login", { method: "DELETE" });
     setAuthenticated(false);
     setData(null);
+  };
+
+  const handleVerifyLinks = async () => {
+    setVerifyingLinks(true);
+    setActionMessage(null);
+    try {
+      const res = await fetch("/api/admin/verify-links", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionMessage(json.error || "Link verification failed.");
+        return;
+      }
+      const r = json.report;
+      setActionMessage(
+        `Link audit complete: checked ${r.checked}, verified live ${r.verifiedLive}, auto-archived ${r.archivedBroken} broken & ${r.archivedExpired} expired.`
+      );
+      await loadAdminData();
+    } finally {
+      setVerifyingLinks(false);
+    }
   };
 
   const handleSync = async () => {
@@ -226,7 +247,17 @@ export default function AdminPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={verifyingLinks}
+            onClick={handleVerifyLinks}
+            data-testid="verify-links-btn"
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition"
+          >
+            <ShieldCheck className={`h-4 w-4 ${verifyingLinks ? "animate-pulse" : ""}`} />
+            {verifyingLinks ? "Checking Links..." : "Verify All Links"}
+          </button>
           <button
             type="button"
             disabled={syncing}

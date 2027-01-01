@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSubmission } from "@/lib/db";
 import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
 import { submissionSchema } from "@/lib/security";
+import { isTrustedJobDomain, verifyJobLinkLive } from "@/lib/aggregator/verifier";
 
 export const dynamic = "force-dynamic";
 
@@ -48,11 +49,36 @@ export async function POST(req: NextRequest) {
   const { website_hp: _hp, ...cleanData } = parsed.data;
   void _hp;
 
+  let trustedDomain = isTrustedJobDomain(cleanData.applyUrl);
+  let lastVerifiedAt: string | null = null;
+  let httpStatus: number | null = null;
+
+  if (process.env.VERIFY_SUBMISSION_URLS !== "false") {
+    const check = await verifyJobLinkLive(cleanData.applyUrl, { timeoutMs: 8_000 });
+    if (!check.available && (check.httpStatus === 404 || check.httpStatus === 410 || check.expiredSignal)) {
+      return NextResponse.json(
+        {
+          error: "The provided job link appears broken or expired. Please verify the URL.",
+          fieldErrors: {
+            applyUrl: [check.reason],
+          },
+        },
+        { status: 400 }
+      );
+    }
+    trustedDomain = check.trustedDomain;
+    lastVerifiedAt = check.verifiedAt;
+    httpStatus = check.httpStatus || null;
+  }
+
   const { internship, duplicate } = createSubmission({
     ...cleanData,
     sourceUrl: cleanData.sourceUrl || cleanData.applyUrl,
     status: "pending",
     verified: false,
+    trustedDomain,
+    lastVerifiedAt,
+    httpStatus,
   });
 
   if (duplicate) {

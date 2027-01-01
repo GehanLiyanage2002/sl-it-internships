@@ -28,6 +28,7 @@ const server = spawn(
       ADMIN_SECRET: process.env.ADMIN_SECRET || "qa-test-admin-secret-2027",
       CRON_SECRET: process.env.CRON_SECRET || "qa-test-cron-secret-2027",
       DISABLE_AUTO_SYNC: "true",
+      VERIFY_SUBMISSION_URLS: "false",
       DATABASE_PATH: DB_PATH,
     },
     stdio: "pipe",

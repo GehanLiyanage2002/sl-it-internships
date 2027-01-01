@@ -63,6 +63,82 @@ async function safeFetchText(url: string, timeoutMs = 10_000): Promise<string> {
 }
 
 /**
+ * TopJobs.lk public IT job boards connector (Sri Lanka's largest live job portal).
+ * Pulls live Software/DB/QA/Web (FA=SDQ) and Hardware/Networks/Systems (FA=HNS) vacancies.
+ */
+function createTopJobsConnector(functionalArea: "SDQ" | "HNS", label: string): JobSourceConnector {
+  return {
+    name: `TopJobs.lk (${label})`,
+    platform: "TopJobs",
+    async fetchJobs() {
+      const listUrl = `https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp?FA=${functionalArea}`;
+      const html = await safeFetchText(listUrl, 12_000);
+      const rows = html.match(/<tr[^>]*id=["']tr\d+["'][\s\S]*?<\/tr>/gi) ?? [];
+      const posts: RawJobPost[] = [];
+
+      for (const row of rows) {
+        const clickMatch = row.match(
+          /createAlert\s*\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']+)'/i
+        );
+        const titleMatch = row.match(/<h2[^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>[\s\S]*?<\/h2>/i);
+        const companyMatch = row.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+        if (!clickMatch || !titleMatch || !companyMatch) continue;
+
+        const [, rid, ac, jc, ec] = clickMatch;
+        const title = stripHtml(titleMatch[1], 120);
+        const company = stripHtml(companyMatch[1], 100);
+        if (!title || !company) continue;
+
+        // Pre-filter for intern/trainee openings before classification
+        if (!/\b(intern|internship|trainee|undergraduate|industrial training)\b/i.test(title)) {
+          continue;
+        }
+
+        const tds = Array.from(row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)).map((m) =>
+          stripHtml(m[1], 400)
+        );
+        const descSnippet = tds[3] && !/please refer/i.test(tds[3]) ? tds[3] : "";
+        const openingRaw = tds[4] || "";
+        const closingRaw = tds[5] || "";
+        const cityRaw = tds[6] || "";
+
+        const postedDate = Date.parse(openingRaw);
+        const closingDate = Date.parse(closingRaw);
+
+        const applyUrl = `https://www.topjobs.lk/employer/JobAdvertismentServlet?rid=${encodeURIComponent(
+          rid
+        )}&ac=${encodeURIComponent(ac)}&jc=${encodeURIComponent(jc)}&ec=${encodeURIComponent(
+          ec
+        )}&pg=applicant/vacancybyfunctionalarea.jsp`;
+
+        if (!validateExternalUrl(applyUrl).valid) continue;
+
+        const location = cityRaw ? `${cityRaw}, Sri Lanka` : "Colombo, Sri Lanka";
+        posts.push({
+          title,
+          company,
+          location,
+          description:
+            descSnippet ||
+            `Verified TopJobs.lk IT internship/trainee opening: ${title} at ${company} (${location}).`,
+          applyUrl,
+          sourceUrl: listUrl,
+          sourcePlatform: "TopJobs",
+          postedAt: Number.isFinite(postedDate)
+            ? new Date(postedDate).toISOString()
+            : new Date().toISOString(),
+          deadline: Number.isFinite(closingDate)
+            ? new Date(closingDate).toISOString().slice(0, 10)
+            : null,
+        });
+      }
+
+      return posts;
+    },
+  };
+}
+
+/**
  * SmartRecruiters public career board connector (used by major employers in SL like IFS).
  */
 function createSmartRecruitersConnector(companySlug: string, companyName: string): JobSourceConnector {
@@ -157,7 +233,7 @@ function createGreenhouseConnector(boardToken: string, companyName: string): Job
 /**
  * Lever public postings JSON connector.
  */
-function createLeverConnector(companySlug: string, companyName: string): JobSourceConnector {
+export function createLeverConnector(companySlug: string, companyName: string): JobSourceConnector {
   return {
     name: `${companyName} (Lever)`,
     platform: "Lever",
@@ -355,10 +431,10 @@ function createJSearchConnector(): JobSourceConnector {
 
 export function getConfiguredSources(): JobSourceConnector[] {
   const sources: JobSourceConnector[] = [
+    createTopJobsConnector("SDQ", "IT Software / QA / Web"),
+    createTopJobsConnector("HNS", "IT Networks / Systems"),
     createSmartRecruitersConnector("IFS1", "IFS Sri Lanka"),
-    createGreenhouseConnector("wso2", "WSO2"),
     createGreenhouseConnector("pickme", "PickMe"),
-    createLeverConnector("wso2", "WSO2"),
     createRemotiveConnector(),
   ];
 

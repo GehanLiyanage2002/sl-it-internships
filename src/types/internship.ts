@@ -55,6 +55,9 @@ export interface Internship {
   deadline: string | null;
   clicks: number;
   verified: boolean;
+  trustedDomain: boolean;
+  lastVerifiedAt: string | null;
+  httpStatus: number | null;
   featured: boolean;
   status: InternshipStatus;
   submittedBy: string | null;

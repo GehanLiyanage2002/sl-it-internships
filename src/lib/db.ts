@@ -15,6 +15,7 @@ import type {
 } from "@/types/internship";
 import { extractDomain } from "@/lib/security";
 import { INITIAL_SEED_INTERNSHIPS } from "@/lib/seed-data";
+import { isTrustedJobDomain } from "@/lib/aggregator/verifier";
 
 interface InternshipRow {
   id: string;
@@ -37,6 +38,9 @@ interface InternshipRow {
   deadline: string | null;
   clicks: number;
   verified: number;
+  trusted_domain?: number;
+  last_verified_at?: string | null;
+  http_status?: number | null;
   featured: number;
   status: string;
   submitted_by: string | null;
@@ -141,6 +145,9 @@ function initSchema(db: DatabaseSync): void {
       deadline TEXT,
       clicks INTEGER NOT NULL DEFAULT 0,
       verified INTEGER NOT NULL DEFAULT 1,
+      trusted_domain INTEGER NOT NULL DEFAULT 1,
+      last_verified_at TEXT,
+      http_status INTEGER,
       featured INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active',
       submitted_by TEXT,
@@ -171,7 +178,20 @@ function initSchema(db: DatabaseSync): void {
     );
   `);
 
-  // Safe migration for databases created before trigger_source was added
+  // Safe migrations for existing databases
+  const intCols = db.prepare("PRAGMA table_info(internships)").all() as unknown as Array<{
+    name: string;
+  }>;
+  if (!intCols.some((c) => c.name === "trusted_domain")) {
+    db.exec("ALTER TABLE internships ADD COLUMN trusted_domain INTEGER NOT NULL DEFAULT 1;");
+  }
+  if (!intCols.some((c) => c.name === "last_verified_at")) {
+    db.exec("ALTER TABLE internships ADD COLUMN last_verified_at TEXT;");
+  }
+  if (!intCols.some((c) => c.name === "http_status")) {
+    db.exec("ALTER TABLE internships ADD COLUMN http_status INTEGER;");
+  }
+
   const cols = db.prepare("PRAGMA table_info(sync_logs)").all() as unknown as Array<{
     name: string;
   }>;
@@ -224,6 +244,12 @@ function mapRow(row: InternshipRow): Internship {
     deadline: row.deadline,
     clicks: row.clicks,
     verified: Boolean(row.verified),
+    trustedDomain:
+      row.trusted_domain !== undefined
+        ? Boolean(row.trusted_domain)
+        : isTrustedJobDomain(row.apply_url),
+    lastVerifiedAt: row.last_verified_at ?? null,
+    httpStatus: row.http_status ?? null,
     featured: Boolean(row.featured),
     status: row.status as InternshipStatus,
     submittedBy: row.submitted_by,
@@ -240,13 +266,13 @@ function seedIfEmpty(db: DatabaseSync): void {
     INSERT OR IGNORE INTO internships (
       id, fingerprint, title, company, company_domain, category, work_mode, location,
       source_platform, source_url, apply_url, summary, requirements_json, skills_json,
-      stipend, duration, posted_at, deadline, clicks, verified, featured, status,
-      submitted_by, created_at, updated_at
+      stipend, duration, posted_at, deadline, clicks, verified, trusted_domain,
+      last_verified_at, http_status, featured, status, submitted_by, created_at, updated_at
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, ?
+      ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?
     )
   `);
 
@@ -274,6 +300,9 @@ function seedIfEmpty(db: DatabaseSync): void {
       item.deadline,
       item.clicks,
       item.verified ? 1 : 0,
+      isTrustedJobDomain(item.applyUrl) ? 1 : 0,
+      nowIso,
+      200,
       item.featured ? 1 : 0,
       "active",
       null,
@@ -438,9 +467,52 @@ export interface CreateInternshipInput {
   postedAt?: string;
   deadline?: string | null;
   verified?: boolean;
+  trustedDomain?: boolean;
+  lastVerifiedAt?: string | null;
+  httpStatus?: number | null;
   featured?: boolean;
   status?: InternshipStatus;
   submittedBy?: string | null;
+}
+
+export function recordInternshipVerification(
+  id: string,
+  result: {
+    available: boolean;
+    trustedDomain: boolean;
+    httpStatus: number;
+    verifiedAt: string;
+    archiveIfUnavailable?: boolean;
+  }
+): void {
+  const db = getDb();
+  if (!result.available && result.archiveIfUnavailable) {
+    db.prepare(
+      `UPDATE internships
+       SET status = 'archived', verified = 0, trusted_domain = ?, last_verified_at = ?, http_status = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      result.trustedDomain ? 1 : 0,
+      result.verifiedAt,
+      result.httpStatus,
+      result.verifiedAt,
+      id
+    );
+    return;
+  }
+
+  db.prepare(
+    `UPDATE internships
+     SET verified = ?, trusted_domain = ?, last_verified_at = ?, http_status = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    result.available ? 1 : 0,
+    result.trustedDomain ? 1 : 0,
+    result.verifiedAt,
+    result.httpStatus,
+    result.verifiedAt,
+    id
+  );
 }
 
 export function createSubmission(input: CreateInternshipInput): {
@@ -465,13 +537,13 @@ export function createSubmission(input: CreateInternshipInput): {
     INSERT INTO internships (
       id, fingerprint, title, company, company_domain, category, work_mode, location,
       source_platform, source_url, apply_url, summary, requirements_json, skills_json,
-      stipend, duration, posted_at, deadline, clicks, verified, featured, status,
-      submitted_by, created_at, updated_at
+      stipend, duration, posted_at, deadline, clicks, verified, trusted_domain,
+      last_verified_at, http_status, featured, status, submitted_by, created_at, updated_at
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, 0, ?, ?, ?,
-      ?, ?, ?
+      ?, ?, ?, ?, 0, ?, ?,
+      ?, ?, ?, ?, ?, ?, ?
     )
   `).run(
     id,
@@ -493,6 +565,9 @@ export function createSubmission(input: CreateInternshipInput): {
     input.postedAt ?? nowIso,
     input.deadline ?? null,
     input.verified ? 1 : 0,
+    (input.trustedDomain ?? isTrustedJobDomain(input.applyUrl)) ? 1 : 0,
+    input.lastVerifiedAt ?? null,
+    input.httpStatus ?? null,
     input.featured ? 1 : 0,
     input.status ?? "pending",
     input.submittedBy ?? null,
@@ -520,7 +595,9 @@ export function upsertAggregatedInternship(
       UPDATE internships
       SET summary = ?, skills_json = ?, requirements_json = ?,
           work_mode = ?, location = ?, deadline = COALESCE(?, deadline),
-          stipend = COALESCE(?, stipend), updated_at = ?
+          stipend = COALESCE(?, stipend), verified = 1,
+          trusted_domain = ?, last_verified_at = COALESCE(?, last_verified_at),
+          http_status = COALESCE(?, http_status), updated_at = ?
       WHERE id = ?
     `).run(
       input.summary,
@@ -530,6 +607,9 @@ export function upsertAggregatedInternship(
       input.location,
       input.deadline ?? null,
       input.stipend ?? null,
+      (input.trustedDomain ?? isTrustedJobDomain(input.applyUrl)) ? 1 : 0,
+      input.lastVerifiedAt ?? nowIso,
+      input.httpStatus ?? 200,
       nowIso,
       existing.id
     );
@@ -541,13 +621,13 @@ export function upsertAggregatedInternship(
     INSERT INTO internships (
       id, fingerprint, title, company, company_domain, category, work_mode, location,
       source_platform, source_url, apply_url, summary, requirements_json, skills_json,
-      stipend, duration, posted_at, deadline, clicks, verified, featured, status,
-      submitted_by, created_at, updated_at
+      stipend, duration, posted_at, deadline, clicks, verified, trusted_domain,
+      last_verified_at, http_status, featured, status, submitted_by, created_at, updated_at
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, 0, 1, 0, 'active',
-      NULL, ?, ?
+      ?, ?, ?, ?, 0, 1, ?,
+      ?, ?, 0, 'active', NULL, ?, ?
     )
   `).run(
     id,
@@ -568,6 +648,9 @@ export function upsertAggregatedInternship(
     input.duration ?? null,
     input.postedAt ?? nowIso,
     input.deadline ?? null,
+    (input.trustedDomain ?? isTrustedJobDomain(input.applyUrl)) ? 1 : 0,
+    input.lastVerifiedAt ?? nowIso,
+    input.httpStatus ?? 200,
     nowIso,
     nowIso
   );

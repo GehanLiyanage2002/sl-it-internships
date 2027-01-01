@@ -165,14 +165,19 @@ export function InternshipModal({
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Direct External Application</p>
+              <p className="font-semibold">
+                {internship.trustedDomain
+                  ? "Verified Trusted Employer / Portal Link"
+                  : "Direct External Application"}
+              </p>
               <p className="mt-0.5 text-emerald-900/80">
                 Clicking below opens the original posting on{" "}
                 <strong className="font-semibold">
                   {internship.companyDomain || internship.sourcePlatform}
                 </strong>{" "}
                 in a new tab. Posted {formatRelativeDate(internship.postedAt)}
-                {internship.deadline ? ` • Closing date: ${internship.deadline}` : ""}.
+                {internship.deadline ? ` • Closing date: ${internship.deadline}` : ""}
+                {internship.httpStatus ? ` • Link status: HTTP ${internship.httpStatus} Live` : ""}.
               </p>
             </div>
           </div>

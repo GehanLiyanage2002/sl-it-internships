@@ -42,10 +42,11 @@ test.describe("InternLK Full Site QA, Security & Mobile Responsiveness", () => {
   }) => {
     await page.goto("/");
 
-    // Search for WSO2
-    await page.getByTestId("search-input").fill("WSO2");
+    // Search for Sysco LABS
+    await page.getByTestId("search-input").fill("Sysco LABS");
     await expect(page.getByTestId("internship-card")).toHaveCount(1);
-    await expect(page.getByTestId("internship-card").first()).toContainText("WSO2");
+    await expect(page.getByTestId("internship-card").first()).toContainText("Sysco LABS");
+    await expect(page.getByTestId("verified-live-pill").first()).toBeVisible();
 
     // Open details modal and verify safe external apply link
     await page.getByRole("button", { name: "Details" }).first().click();
@@ -64,11 +65,11 @@ test.describe("InternLK Full Site QA, Security & Mobile Responsiveness", () => {
     await expect(modal).toBeHidden();
 
     // Bookmark internship and verify persistence across reload
-    await page.getByTestId("save-btn-int_wso2_se_01").click();
+    await page.getByTestId("save-btn-int_sysco_fs_03").click();
     await page.reload();
     await page.getByTestId("saved-only-toggle").click();
     await expect(page.getByTestId("internship-card")).toHaveCount(1);
-    await expect(page.getByTestId("internship-card").first()).toContainText("WSO2");
+    await expect(page.getByTestId("internship-card").first()).toContainText("Sysco LABS");
   });
 
   test("Mobile responsiveness QA (375x812 viewport): no horizontal overflow & drawers work", async ({
@@ -103,6 +104,9 @@ test.describe("InternLK Full Site QA, Security & Mobile Responsiveness", () => {
     // 1. Unauthenticated admin & cron APIs must return 401
     const unauthRes = await request.get("/api/admin/internships");
     expect(unauthRes.status()).toBe(401);
+
+    const unauthVerify = await request.post("/api/admin/verify-links");
+    expect(unauthVerify.status()).toBe(401);
 
     const unauthCron = await request.get("/api/cron/sync");
     expect(unauthCron.status()).toBe(401);

@@ -32,8 +32,8 @@ describe("SQLite Internship Repository", () => {
     expect(remoteOnly.items.length).toBeGreaterThan(0);
     expect(remoteOnly.items.every((i) => i.workMode === "Remote")).toBe(true);
 
-    const wso2Search = listInternships({ q: "WSO2" });
-    expect(wso2Search.items.some((i) => i.company === "WSO2")).toBe(true);
+    const syscoSearch = listInternships({ q: "Sysco LABS" });
+    expect(syscoSearch.items.some((i) => i.company.includes("Sysco LABS"))).toBe(true);
   });
 
   it("safely handles SQL injection payloads in search input", () => {
