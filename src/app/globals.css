@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --surface: #f8fafc;
+    --ink: #0f172a;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+      "Roboto", "Helvetica Neue", Arial, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.hero-mesh {
+  background-color: #0b1224;
+  background-image:
+    radial-gradient(at 15% 20%, rgba(16, 185, 129, 0.28) 0px, transparent 50%),
+    radial-gradient(at 85% 15%, rgba(56, 189, 248, 0.24) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(99, 102, 241, 0.22) 0px, transparent 55%);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+}
